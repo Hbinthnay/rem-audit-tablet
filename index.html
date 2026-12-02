@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f3a5f">
+<title>REM Audit Tablet</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{
+  --navy:#1f3a5f; --navy2:#2c4f7c; --bg:#eef1f5; --card:#fff; --ink:#1d2733; --muted:#5f6b7a; --line:#d5dbe3;
+  --ok:#2e7d32; --okbg:#d9f0dc; --pc:#9c5700; --pcbg:#ffebb0; --nc:#a1000a; --ncbg:#ffd0d5; --na:#455a64; --nabg:#e3e7ea;
+  --hi:#b71c1c; --me:#e65100; --lo:#2e7d32; --teal:#00708f;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;-webkit-tap-highlight-color:transparent}
+button,input,select,textarea{font:inherit;color:inherit}
+header.top{position:sticky;top:0;z-index:20;background:var(--navy);color:#fff;padding:10px 16px;display:flex;align-items:center;gap:12px;min-height:58px;box-shadow:0 2px 6px rgba(0,0,0,.2)}
+header.top h1{font-size:19px;margin:0;font-weight:650;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header.top .sub{font-size:13px;opacity:.8;font-weight:400}
+.hbtn{background:rgba(255,255,255,.14);border:0;color:#fff;border-radius:10px;padding:9px 14px;font-weight:600;min-height:42px}
+.hbtn:active{background:rgba(255,255,255,.3)}
+main{max-width:1100px;margin:0 auto;padding:14px 14px 120px}
+.card{background:var(--card);border-radius:14px;box-shadow:0 1px 3px rgba(20,30,50,.12);padding:16px;margin-bottom:12px}
+.btn{border:0;border-radius:11px;padding:11px 18px;font-weight:650;min-height:46px;background:var(--navy);color:#fff}
+.btn.sec{background:#fff;color:var(--navy);border:1.5px solid var(--navy)}
+.btn.teal{background:var(--teal)}
+.btn.red{background:#fff;color:var(--hi);border:1.5px solid #e2a4a4}
+.btn:active{filter:brightness(.9)}
+.btn:disabled{opacity:.45}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.muted{color:var(--muted)}
+.small{font-size:13.5px}
+.empty{text-align:center;padding:40px 20px;color:var(--muted)}
+.empty .big{font-size:20px;color:var(--ink);font-weight:650;margin-bottom:6px}
+.auditcard h2{margin:0 0 2px;font-size:19px}
+.bar{height:9px;background:#e2e7ee;border-radius:9px;overflow:hidden;margin:10px 0 6px}
+.bar>i{display:block;height:100%;background:var(--ok)}
+.tag{display:inline-block;padding:2px 9px;border-radius:20px;font-size:12.5px;font-weight:650;background:#e8edf4;color:var(--navy)}
+.tabs{display:flex;gap:6px;margin:4px 0 12px;flex-wrap:wrap}
+.tabs button{border:0;background:#dde3eb;border-radius:22px;padding:9px 16px;font-weight:600;min-height:42px}
+.tabs button.on{background:var(--navy);color:#fff}
+.toolbar{position:sticky;top:58px;z-index:10;background:var(--bg);padding:8px 0 6px}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;border:1.5px solid var(--line);background:#fff;border-radius:22px;padding:7px 13px;font-weight:600;font-size:14.5px;min-height:40px}
+.chip.on{background:var(--navy);border-color:var(--navy);color:#fff}
+.chip .n{opacity:.7;font-weight:500;margin-left:4px}
+.search{width:100%;border:1.5px solid var(--line);border-radius:11px;padding:10px 12px;background:#fff;min-height:46px}
+.stats{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 10px}
+.stat{background:#fff;border-radius:11px;padding:8px 12px;min-width:92px;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.stat b{display:block;font-size:20px}
+.stat span{font-size:12.5px;color:var(--muted)}
+.sysh{margin:18px 4px 8px;font-size:15px;font-weight:700;color:var(--navy);text-transform:uppercase;letter-spacing:.03em}
+.item{border-left:6px solid #c7ced8}
+.item.s-c{border-left-color:var(--ok)}
+.item.s-pc{border-left-color:#e6a100}
+.item.s-nc{border-left-color:var(--nc)}
+.item.s-na{border-left-color:#90a4ae}
+.ihead{display:flex;gap:10px;align-items:flex-start}
+.ino{flex:none;font-weight:700;color:var(--navy);background:#e8edf4;border-radius:8px;padding:2px 8px;font-size:14px;margin-top:2px}
+.itext{flex:1}
+.itext .area{font-size:13px;color:var(--muted);font-weight:600}
+.itext .ci{font-weight:600;font-size:16.5px}
+.itext .crit{font-size:13.5px;color:var(--muted);margin-top:2px}
+.seg{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:12px}
+.seg button{border:1.5px solid var(--line);background:#fff;border-radius:10px;padding:10px 4px;font-weight:650;font-size:14.5px;min-height:50px}
+.seg button.c.on{background:var(--okbg);border-color:var(--ok);color:var(--ok)}
+.seg button.pc.on{background:var(--pcbg);border-color:#e6a100;color:var(--pc)}
+.seg button.nc.on{background:var(--ncbg);border-color:var(--nc);color:var(--nc)}
+.seg button.na.on{background:var(--nabg);border-color:var(--na);color:var(--na)}
+.risk{display:flex;gap:6px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.risk .lbl{font-size:14px;font-weight:600;color:var(--muted);margin-right:4px}
+.risk button{border:1.5px solid var(--line);background:#fff;border-radius:22px;padding:7px 16px;font-weight:650;min-height:42px}
+.risk button.High.on{background:var(--hi);border-color:var(--hi);color:#fff}
+.risk button.Medium.on{background:var(--me);border-color:var(--me);color:#fff}
+.risk button.Low.on{background:var(--lo);border-color:var(--lo);color:#fff}
+.more{margin-top:10px;display:grid;gap:8px}
+.more label{font-size:13px;font-weight:650;color:var(--muted);display:block;margin-bottom:3px}
+.more textarea,.more input,.more select{width:100%;border:1.5px solid var(--line);border-radius:10px;padding:9px 11px;background:#fbfcfd;min-height:46px}
+.more textarea{min-height:70px;resize:vertical}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+@media (max-width:640px){.two{grid-template-columns:1fr}.seg{grid-template-columns:1fr 1fr}}
+.photos{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.ph{position:relative;width:92px;height:92px;border-radius:10px;overflow:hidden;background:#dde3eb}
+.ph img{width:100%;height:100%;object-fit:cover;display:block}
+.ph button{position:absolute;top:3px;right:3px;width:30px;height:30px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-weight:700}
+.ph .nm{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.5);color:#fff;font-size:11px;text-align:center}
+.addph{width:92px;height:92px;border-radius:10px;border:2px dashed #9aa7b8;background:#fff;color:var(--navy);font-weight:650;font-size:13px}
+.toggle{background:none;border:0;color:var(--teal);font-weight:650;padding:8px 0;margin-top:4px}
+.step{display:grid;grid-template-columns:1fr 200px;gap:10px;align-items:start}
+@media (max-width:700px){.step{grid-template-columns:1fr}}
+.phase{margin:16px 4px 8px;font-weight:700;color:var(--navy)}
+.step select,.step input,.step textarea{width:100%;border:1.5px solid var(--line);border-radius:10px;padding:9px 11px;background:#fbfcfd;min-height:46px;margin-bottom:6px}
+.fab{position:fixed;right:18px;bottom:18px;z-index:30}
+.fab .btn{box-shadow:0 4px 14px rgba(0,0,0,.25);padding:14px 22px;font-size:16.5px}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#263238;color:#fff;padding:12px 18px;border-radius:12px;z-index:50;max-width:92vw;box-shadow:0 4px 16px rgba(0,0,0,.3);opacity:0;transition:opacity .25s;pointer-events:none}
+.toast.show{opacity:1}
+.modal{position:fixed;inset:0;background:rgba(10,20,35,.55);z-index:60;display:flex;align-items:center;justify-content:center;padding:16px}
+.modal .box{background:#fff;border-radius:16px;max-width:560px;width:100%;padding:20px;max-height:90vh;overflow:auto}
+.modal h3{margin:0 0 10px;color:var(--navy)}
+.modal .row{justify-content:flex-end;margin-top:16px}
+ol.help{padding-left:22px}
+ol.help li{margin-bottom:8px}
+.info{background:#e8f1fb;border-radius:12px;padding:12px 14px;font-size:14.5px}
+.warn{background:#fff4e0;border-radius:12px;padding:12px 14px;font-size:14.5px}
+.locked .seg button,.locked .risk button{pointer-events:none}
+</style>
+</head>
+<body>
+<header class="top">
+  <button class="hbtn" id="backBtn" hidden aria-label="Back">&larr; Audits</button>
+  <h1 id="title">REM Audit Tablet</h1>
+  <button class="hbtn" id="helpBtn">Help</button>
+</header>
+<main id="app"></main>
+<div class="toast" id="toast"></div>
+<input type="file" id="filePick" accept=".txt,.json,text/plain,application/json" hidden>
+<input type="file" id="camPick" accept="image/*" capture="environment" hidden>
+<input type="file" id="galPick" accept="image/*" multiple hidden>
+<script src="app.js"></script>
+</body>
+</html>
