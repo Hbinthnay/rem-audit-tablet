@@ -2,7 +2,7 @@
    Works with files made by the Access app ("Send to tablet") and returns a result file
    that the Access app reads with "Import from tablet". All data stays on this device. */
 'use strict';
-const APP_VERSION = '1.0';
+const APP_VERSION = '1.1';
 const FILE_TAG = 'REM-TABLET-1';
 const RESULT_TAG = 'REM-TABLET-RESULT-1';
 const RISKY = ['Partially Compliant', 'Non-Compliant'];
@@ -174,10 +174,10 @@ async function showHome() {
   const all = (await getAllAudits()).sort((a, b) => (b.updatedOn || b.loadedOn).localeCompare(a.updatedOn || a.loadedOn));
   let h = `<div class="row" style="margin:4px 0 14px">
     <button class="btn" id="openFile">Open audit file</button>
-    <span class="muted small">Pick the "… tablet.txt" file made with <b>Send to tablet</b> in the laptop app (from OneDrive or Downloads).</span></div>`;
+    <span class="muted small">Pick the "… tablet.txt" file made with <b>Send to tablet</b> in the laptop app. Save it first with the <b>OneDrive app</b> (&#8942; &rsaquo; Save), then pick it from <b>Downloads</b>.</span></div>`;
   if (!all.length) {
     h += `<div class="card empty"><div class="big">No audits on this tablet yet</div>
-      On the laptop, open the audit and click <b>Send to tablet</b>.<br>Then tap <b>Open audit file</b> here and choose that file.</div>`;
+      On the laptop, open the audit and click <b>Send to tablet</b>.<br>In the <b>OneDrive app</b> open Desktop &rsaquo; Audit Plan &rsaquo; Audit Database &rsaquo; Reports &rsaquo; Tablet, tap <b>&#8942;</b> next to the file and choose <b>Save</b>.<br>Then tap <b>Open audit file</b> here, tap <b>&#9776;</b> (top left), choose <b>Downloads</b> and tap the file.</div>`;
   }
   for (const a of all) {
     const p = progress(a), d = a.data, nph = (await getPhotos(a.key)).length, ch = countChanges(a);
@@ -582,7 +582,7 @@ async function sendBack(key) {
   const ans = await modal(`<h3>Send audit ${esc(d.ref)} back to the laptop</h3>
     <p><b>${items.length}</b> check item(s), <b>${steps.length}</b> work plan step(s) and <b>${ph.length}</b> photo(s) &middot; file ${mb} MB</p>
     <ol class="help">
-      ${canShare ? '<li>Tap <b>Share to OneDrive</b> and choose <b>OneDrive</b>. Save it in <b>Desktop &rsaquo; Audit Plan &rsaquo; Audit Database &rsaquo; Reports &rsaquo; Tablet</b>.</li>'
+      ${canShare ? '<li>Tap <b>Share to OneDrive</b> and choose <b>OneDrive</b>. <b>Before tapping Upload</b>, open <b>Desktop &rsaquo; Audit Plan &rsaquo; Audit Database &rsaquo; Reports &rsaquo; Tablet</b>, then tap Upload <b>once</b>.</li>'
       : '<li>Tap <b>Save file</b>. It goes to the tablet\'s <b>Downloads</b>; then upload it with the OneDrive app to <b>Desktop &rsaquo; Audit Plan &rsaquo; Audit Database &rsaquo; Reports &rsaquo; Tablet</b>.</li>'}
       <li>On the laptop, open audit <b>${esc(d.ref)}</b> and click <b>Import from tablet</b>.</li></ol>
     <p class="muted small">The tablet copy is kept. You can carry on and send again later; the laptop only takes what changed.</p>`,
@@ -613,9 +613,9 @@ $('#backBtn').addEventListener('click', async () => { await saveNow(); showHome(
 $('#helpBtn').addEventListener('click', () => modal(`<h3>How to use REM Audit Tablet</h3>
   <ol class="help">
     <li><b>Laptop:</b> open the audit in REM Electromechanical Audit and click <b>Send to tablet</b>. The file is saved in OneDrive (Reports &rsaquo; Tablet).</li>
-    <li><b>Tablet:</b> tap <b>Open audit file</b>, choose <b>OneDrive</b> in the file picker and pick "<i>ref</i> tablet.txt". Do this while you have internet.</li>
+    <li><b>Tablet</b> (needs internet): in the <b>OneDrive app</b> open Reports &rsaquo; Tablet, tap <b>&#8942;</b> next to "<i>ref</i> tablet.txt" and choose <b>Save</b>. Then tap <b>Open audit file</b> here, tap <b>&#9776;</b> (top left), choose <b>Downloads</b> and pick the file.</li>
     <li><b>On site</b> (no internet needed): tap a status for each check item. For Partial / Non-compliant pick the risk, add observations, a standard finding and photos. Everything is saved on the tablet as you go.</li>
-    <li><b>Send back to laptop</b> &rarr; Share to OneDrive (or Save file).</li>
+    <li><b>Send back to laptop</b> &rarr; Share to OneDrive &rarr; open the same Reports &rsaquo; Tablet folder &rarr; tap Upload <b>once</b>.</li>
     <li><b>Laptop:</b> open the same audit, click <b>Import from tablet</b> and pick "<i>ref</i> tablet result.txt". Photos go to Reports &rsaquo; Photos &rsaquo; <i>ref</i>.</li>
   </ol>
   <div class="info">Tip: tap a status again to clear it. Install this app with Chrome's menu &rsaquo; <b>Add to Home screen</b> so it opens like an app and works offline.</div>`,
