@@ -2,7 +2,7 @@
    Works with files made by the Access app ("Send to tablet") and returns a result file
    that the Access app reads with "Import from tablet". All data stays on this device. */
 'use strict';
-const APP_VERSION = '1.1';
+const APP_VERSION = '1.2';
 const FILE_TAG = 'REM-TABLET-1';
 const RESULT_TAG = 'REM-TABLET-RESULT-1';
 const RISKY = ['Partially Compliant', 'Non-Compliant'];
@@ -293,17 +293,23 @@ function visibleItems() {
     if (view.only === 'todo' && v.status) return false;
     if (view.only === 'find' && !RISKY.includes(v.status)) return false;
     if (view.only === 'ph' && !curPhotos.some(p => p.rid === it.rid)) return false;
-    if (q && ![it.item, it.area, it.crit, it.sys, v.serial, v.obs, String(it.no)].join(' ').toLowerCase().includes(q)) return false;
+    if (q && ![it.item, it.area, it.crit, it.sys, it.staff, v.serial, v.obs, String(it.no)].join(' ').toLowerCase().includes(q)) return false;
     return true;
-  }).sort((a, b) => a.sort - b.sort || a.no - b.no);
+  }).sort((a, b) => a.sort - b.sort || (a.ss || 0) - (b.ss || 0) || a.no - b.no);
+}
+
+// Staff interviews: each staff member has their own set of questions (ss = staff number, staff = name text)
+function staffLabel(it) {
+  return it.staff ? it.staff : `Staff member ${it.ss} (name not entered on the PC)`;
 }
 
 function renderItems() {
   const list = visibleItems();
-  let h = '', last = null;
+  let h = '', last = null, lastStaff = null;
   if (!list.length) h = '<div class="card empty">No check items match.</div>';
   list.forEach(it => {
-    if (it.sys !== last) { h += `<div class="sysh">${esc(it.sys)}</div>`; last = it.sys; }
+    if (it.sys !== last) { h += `<div class="sysh">${esc(it.sys)}</div>`; last = it.sys; lastStaff = null; }
+    if (it.ss > 0 && it.ss !== lastStaff) { h += `<div class="stfh"><small>Staff interviewed</small>${esc(staffLabel(it))}</div>`; lastStaff = it.ss; }
     h += `<div class="card item" id="it${it.rid}">${itemInner(it)}</div>`;
   });
   $('#items').innerHTML = h;
@@ -465,7 +471,8 @@ let pendingRid = null;
       const blob = await shrink(f);
       const n = (cur.seq[rid] || 0) + 1;
       cur.seq[rid] = n;
-      const name = `${it.sort}.${String(it.no).padStart(2, '0')}-${n}`;
+      // staff interview photos get the staff number too, so two people's photos never share a name
+      const name = `${it.sort}.${String(it.no).padStart(2, '0')}${it.ss > 0 ? '-S' + it.ss : ''}-${n}`;
       const p = { id: cur.key + '#' + rid + '#' + n + '#' + Date.now(), akey: cur.key, rid, name, blob, taken: new Date().toISOString() };
       await putPhoto(p);
       curPhotos.push(p);

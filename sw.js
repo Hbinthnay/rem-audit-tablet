@@ -1,5 +1,5 @@
 // Offline cache for REM Audit Tablet. Bump CACHE when any app file changes.
-const CACHE = 'rem-audit-tablet-v1.1';
+const CACHE = 'rem-audit-tablet-v1.2';
 const FILES = ['./', 'index.html', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
