@@ -2,7 +2,7 @@
    Works with files made by the Access app ("Send to tablet") and returns a result file
    that the Access app reads with "Import from tablet". All data stays on this device. */
 'use strict';
-const APP_VERSION = '1.2';
+const APP_VERSION = '1.3';
 const FILE_TAG = 'REM-TABLET-1';
 const RESULT_TAG = 'REM-TABLET-RESULT-1';
 const RISKY = ['Partially Compliant', 'Non-Compliant'];
@@ -198,6 +198,10 @@ async function showHome() {
         <button class="btn red" data-del="${esc(a.key)}">Remove</button>
       </div></div>`;
   }
+  if (all.length) {
+    h += `<div class="row" style="justify-content:center;margin-top:20px">
+      <button class="btn red" id="clearAll">Clear all audits from this tablet</button></div>`;
+  }
   h += `<p class="muted small" style="text-align:center;margin-top:24px">REM Audit Tablet v${APP_VERSION} &middot; works offline &middot; your data stays on this tablet until you send it back.</p>`;
   app.innerHTML = h;
   window.scrollTo(0, 0);
@@ -207,6 +211,7 @@ app.addEventListener('click', async e => {
   const t = e.target.closest('button');
   if (!t) return;
   if (t.id === 'openFile') return $('#filePick').click();
+  if (t.id === 'clearAll') return clearAll();
   if (t.dataset.open) return openAudit(t.dataset.open);
   if (t.dataset.send) return sendBack(t.dataset.send);
   if (t.dataset.del) {
@@ -220,6 +225,31 @@ app.addEventListener('click', async e => {
     toast('Removed'); showHome();
   }
 });
+
+async function clearAll() {
+  const all = await getAllAudits();
+  if (!all.length) return showHome();
+  let photos = 0;
+  const unsent = [];
+  for (const a of all) {
+    const nph = (await getPhotos(a.key)).length, ch = countChanges(a);
+    photos += nph;
+    if (ch + nph > 0 && (!a.sentOn || (a.updatedOn && a.updatedOn > a.sentOn))) unsent.push(a.data.ref);
+  }
+  const ok = await confirmBox('Clear all audits from this tablet?',
+    `<p>This deletes <b>${all.length}</b> audit(s) and <b>${photos}</b> photo(s) from this tablet.</p>
+     <p>The laptop database is not changed.</p>
+     ${unsent.length ? `<div class="warn">Not sent back yet: <b>${unsent.map(esc).join(', ')}</b>. This work will be lost.</div>` : ''}`,
+    'Clear all', 'red');
+  if (!ok) return;
+  const sure = await confirmBox('Are you sure?',
+    `<p>Everything in this app will be deleted. This cannot be undone.</p>`, 'Yes, delete everything', 'red');
+  if (!sure) return;
+  await tx('photos', 'readwrite', s => { s.clear(); });
+  await tx('audits', 'readwrite', s => { s.clear(); });
+  toast('All audits cleared from this tablet');
+  showHome();
+}
 
 /* ---------------- audit screen ---------------- */
 async function openAudit(key) {
