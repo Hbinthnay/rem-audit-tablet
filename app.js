@@ -2,7 +2,7 @@
    Works with files made by the Access app ("Send to tablet") and returns a result file
    that the Access app reads with "Import from tablet". All data stays on this device. */
 'use strict';
-const APP_VERSION = '1.3';
+const APP_VERSION = '1.4';
 const FILE_TAG = 'REM-TABLET-1';
 const RESULT_TAG = 'REM-TABLET-RESULT-1';
 const RISKY = ['Partially Compliant', 'Non-Compliant'];
@@ -105,7 +105,8 @@ $('#filePick').addEventListener('change', async e => {
     txt = txt.replace(/^﻿/, '');
     let data;
     try { data = JSON.parse(txt); } catch { throw new Error('This file is not an audit file from the REM Electromechanical Audit app.'); }
-    if (data.tag === RESULT_TAG) throw new Error('This is a RESULT file (made by this tablet). Import it in the Access app on the laptop instead.');
+    if (data.tag === WR_TAG && Array.isArray(data.requests)) return await loadWrFile(data);
+    if (data.tag === RESULT_TAG || data.tag === WR_RESULT_TAG) throw new Error('This is a RESULT file (made by this tablet). Import it in the Access app on the laptop instead.');
     if (data.tag !== FILE_TAG || !Array.isArray(data.items)) throw new Error('This file is not an audit file from the REM Electromechanical Audit app ("Send to tablet").');
     await loadAuditFile(data);
   } catch (err) {
@@ -171,13 +172,16 @@ async function showHome() {
   urls.forEach(u => URL.revokeObjectURL(u)); urls.clear();
   $('#backBtn').hidden = true;
   $('#title').innerHTML = 'REM Audit Tablet';
-  const all = (await getAllAudits()).sort((a, b) => (b.updatedOn || b.loadedOn).localeCompare(a.updatedOn || a.loadedOn));
+  const every = await getAllAudits(), wrRec = every.find(a => a.kind === 'wr'), wrPh = wrRec ? await getPhotos(WR_KEY) : [];
+  wr = null; wrOpen = null; wrPhotos = [];
+  const all = every.filter(a => a.kind !== 'wr').sort((a, b) => (b.updatedOn || b.loadedOn).localeCompare(a.updatedOn || a.loadedOn));
   let h = `<div class="row" style="margin:4px 0 14px">
-    <button class="btn" id="openFile">Open audit file</button>
+    <button class="btn" id="openFile">Open file</button>
     <span class="muted small">Pick the "… tablet.txt" file made with <b>Send to tablet</b> in the laptop app. Save it first with the <b>OneDrive app</b> (&#8942; &rsaquo; Save), then pick it from <b>Downloads</b>.</span></div>`;
-  if (!all.length) {
-    h += `<div class="card empty"><div class="big">No audits on this tablet yet</div>
-      On the laptop, open the audit and click <b>Send to tablet</b>.<br>In the <b>OneDrive app</b> open Desktop &rsaquo; Audit Plan &rsaquo; Audit Database &rsaquo; Reports &rsaquo; Tablet, tap <b>&#8942;</b> next to the file and choose <b>Save</b>.<br>Then tap <b>Open audit file</b> here, tap <b>&#9776;</b> (top left), choose <b>Downloads</b> and tap the file.</div>`;
+  if (wrRec) h += wrCard(wrRec, wrPh);
+  if (!all.length && !wrRec) {
+    h += `<div class="card empty"><div class="big">Nothing on this tablet yet</div>
+      On the laptop, open the audit (or <b>Work requests</b>) and click <b>Send to tablet</b>.<br>In the <b>OneDrive app</b> open Desktop &rsaquo; Audit Plan &rsaquo; Audit Database &rsaquo; Reports &rsaquo; Tablet, tap <b>&#8942;</b> next to the file and choose <b>Save</b>.<br>Then tap <b>Open file</b> here, tap <b>&#9776;</b> (top left), choose <b>Downloads</b> and tap the file.</div>`;
   }
   for (const a of all) {
     const p = progress(a), d = a.data, nph = (await getPhotos(a.key)).length, ch = countChanges(a);
@@ -198,9 +202,9 @@ async function showHome() {
         <button class="btn red" data-del="${esc(a.key)}">Remove</button>
       </div></div>`;
   }
-  if (all.length) {
+  if (every.length) {
     h += `<div class="row" style="justify-content:center;margin-top:20px">
-      <button class="btn red" id="clearAll">Clear all audits from this tablet</button></div>`;
+      <button class="btn red" id="clearAll">Clear everything from this tablet</button></div>`;
   }
   h += `<p class="muted small" style="text-align:center;margin-top:24px">REM Audit Tablet v${APP_VERSION} &middot; works offline &middot; your data stays on this tablet until you send it back.</p>`;
   app.innerHTML = h;
@@ -232,12 +236,13 @@ async function clearAll() {
   let photos = 0;
   const unsent = [];
   for (const a of all) {
-    const nph = (await getPhotos(a.key)).length, ch = countChanges(a);
+    const nph = (await getPhotos(a.key)).length, ch = a.kind === 'wr' ? 0 : countChanges(a);
     photos += nph;
+    if (a.kind === 'wr') { if (wrUnsent(a, await getPhotos(a.key))) unsent.push('Work requests'); continue; }
     if (ch + nph > 0 && (!a.sentOn || (a.updatedOn && a.updatedOn > a.sentOn))) unsent.push(a.data.ref);
   }
-  const ok = await confirmBox('Clear all audits from this tablet?',
-    `<p>This deletes <b>${all.length}</b> audit(s) and <b>${photos}</b> photo(s) from this tablet.</p>
+  const ok = await confirmBox('Clear everything from this tablet?',
+    `<p>This deletes <b>${all.filter(a => a.kind !== 'wr').length}</b> audit(s)${all.some(a => a.kind === 'wr') ? ', the <b>work requests</b>' : ''} and <b>${photos}</b> photo(s) from this tablet.</p>
      <p>The laptop database is not changed.</p>
      ${unsent.length ? `<div class="warn">Not sent back yet: <b>${unsent.map(esc).join(', ')}</b>. This work will be lost.</div>` : ''}`,
     'Clear all', 'red');
@@ -247,7 +252,7 @@ async function clearAll() {
   if (!sure) return;
   await tx('photos', 'readwrite', s => { s.clear(); });
   await tx('audits', 'readwrite', s => { s.clear(); });
-  toast('All audits cleared from this tablet');
+  toast('Everything cleared from this tablet');
   showHome();
 }
 
@@ -447,8 +452,8 @@ app.addEventListener('click', async e => {
     return;
   }
   if (t.dataset.openit) { const it = cur.data.items.find(x => x.rid === +t.dataset.openit); it._open = true; refreshItem(it.rid); return; }
-  if (t.dataset.cam) { pendingRid = +t.dataset.cam; $('#camPick').click(); return; }
-  if (t.dataset.gal) { pendingRid = +t.dataset.gal; $('#galPick').click(); return; }
+  if (t.dataset.cam) { wrPend = null; pendingRid = +t.dataset.cam; $('#camPick').click(); return; }
+  if (t.dataset.gal) { wrPend = null; pendingRid = +t.dataset.gal; $('#galPick').click(); return; }
   if (t.dataset.delph) {
     const p = curPhotos.find(x => x.id === t.dataset.delph);
     if (!p || !(await confirmBox('Delete this photo?', `<p>Photo ${esc(p.name)} will be removed from this tablet.</p>`, 'Delete', 'red'))) return;
@@ -493,6 +498,7 @@ let pendingRid = null;
 ['camPick', 'galPick'].forEach(id => $('#' + id).addEventListener('change', async e => {
   const files = [...e.target.files];
   e.target.value = '';
+  if (wrPend != null) return wrAddPhotos(files);
   if (!files.length || pendingRid == null || !cur) return;
   const rid = pendingRid;
   const it = cur.data.items.find(x => x.rid === rid);
@@ -645,21 +651,325 @@ async function sendBack(key) {
   }
 }
 
-/* ---------------- header, help, start ---------------- */
-$('#backBtn').addEventListener('click', async () => { await saveNow(); showHome(); });
+/* ---------------- work requests (added in v1.4) ----------------
+   One list at a time, key 'WR' in the same stores. Photos sent from the laptop have orig:true and are
+   only for viewing; photos taken here are sent back. */
+const WR_TAG = 'REM-TABLET-WR-1', WR_RESULT_TAG = 'REM-TABLET-WR-RESULT-1', WR_KEY = 'WR';
+const WR_STATUS = ['Pending processing', 'To be scheduled', 'To be done', 'In progress', 'Completed', 'Cancelled'];
+const WR_DONE = ['Completed', 'Cancelled'];
+let wr = null, wrPhotos = [], wrOpen = null, wrPend = null, wrTimer = null;
+let wrView = { q: '', status: '', disc: '', only: '', scroll: 0 };
+
+const wrGet = async () => (await getAllAudits()).find(a => a.key === WR_KEY) || null;
+const wrVal = (rec, r) => rec.vals[r.id] || (rec.vals[r.id] = { status: r.v.status || '', next: r.v.next || '', closedOn: '', notes: [], draft: '' });
+function wrChanged(rec, r) {
+  const v = rec.vals[r.id];
+  return !!v && ((v.status || '') !== (r.v.status || '') || (v.next || '') !== (r.v.next || '') || v.notes.length > 0 || !blank(v.draft));
+}
+const wrNew = (rec, photos) => {
+  const ph = photos.filter(p => !p.orig);
+  return { photos: ph.length, req: rec.data.requests.filter(r => wrChanged(rec, r) || ph.some(p => p.rid === r.id)).length };
+};
+const wrUnsent = (rec, photos) => wrNew(rec, photos).req > 0 && (!rec.sentOn || (rec.updatedOn && rec.updatedOn > rec.sentOn));
+
+function b64ToBlob(b64) {
+  const s = atob(b64), n = s.length, u = new Uint8Array(n);
+  for (let i = 0; i < n; i++) u[i] = s.charCodeAt(i);
+  return new Blob([u], { type: 'image/jpeg' });
+}
+
+async function loadWrFile(data) {
+  const old = await wrGet();
+  if (old) {
+    const ph = await getPhotos(WR_KEY), c = wrNew(old, ph);
+    const ans = await modal(`<h3>There are already work requests on this tablet</h3>
+      <p>You have updated <b>${c.req}</b> request(s) and taken <b>${c.photos}</b> photo(s) here.</p>
+      <p><b>Replace</b> throws that away and loads the new file.<br><b>Keep tablet work</b> leaves the tablet as it is.</p>
+      ${wrUnsent(old, ph) ? '<div class="warn">This work is not sent back yet. Send it back to the laptop first.</div>' : ''}`,
+      [{ label: 'Keep tablet work', value: 'keep', cls: 'sec' }, { label: 'Replace', value: 'replace', cls: 'red' }]);
+    if (ans !== 'replace') return openWr();
+  }
+  toast('Loading the work requests…', 20000);
+  const photos = [];
+  data.requests.forEach(r => {
+    (r.photos || []).forEach((p, i) => photos.push({ id: WR_KEY + '#' + r.id + '#o' + i, akey: WR_KEY, rid: r.id, name: p.name, blob: b64ToBlob(p.data), orig: true, ord: i }));
+    delete r.photos;
+  });
+  await delPhotosOf(WR_KEY); await delAuditRow(WR_KEY);
+  try {
+    await tx('photos', 'readwrite', s => { photos.forEach(p => s.put(p)); });
+    await putAudit({ key: WR_KEY, kind: 'wr', data, vals: {}, loadedOn: new Date().toISOString(), updatedOn: null, sentOn: null });
+  } catch (e) {
+    await delPhotosOf(WR_KEY).catch(() => {});
+    throw new Error('The tablet could not store the file (' + e.message + '). Free some space, or send fewer requests.');
+  }
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  toast(`${data.requests.length} work requests loaded`);
+  wrView = { q: '', status: '', disc: '', only: '', scroll: 0 };
+  return openWr();
+}
+
+function wrCard(rec, photos) {
+  const d = rec.data, c = wrNew(rec, photos), unsent = wrUnsent(rec, photos);
+  return `<div class="card auditcard"><div class="row" style="justify-content:space-between;align-items:flex-start">
+      <div><h2>Work requests</h2><div>${d.requests.length} request(s) from the laptop</div>
+        <div class="muted small">File made ${fmtDate(d.exportedOn)}</div></div>
+      <div>${unsent ? '<span class="tag" style="background:#fff0d6;color:#8a5200">Not sent back yet</span>'
+        : (rec.sentOn ? '<span class="tag" style="background:#d9f0dc;color:#1b5e20">Sent back ' + fmtDate(rec.sentOn) + '</span>' : '')}</div></div>
+    <div class="muted small" style="margin-top:8px">${c.req} updated on this tablet &middot; ${c.photos} new photo(s)</div>
+    <div class="row" style="margin-top:12px"><button class="btn" data-w="open">Open work requests</button>
+      <button class="btn teal" data-w="send">Send back to laptop</button><button class="btn red" data-w="remove">Remove</button></div></div>`;
+}
+
+async function openWr() {
+  cur = null;
+  wr = await wrGet();
+  if (!wr) return showHome();
+  wrPhotos = await getPhotos(WR_KEY);
+  showWrList();
+}
+
+function showWrList() {
+  wrOpen = null;
+  $('#backBtn').hidden = false;
+  $('#title').innerHTML = `Work requests <span class="sub">&middot; ${wr.data.requests.length} on this tablet</span>`;
+  const discs = [...new Set(wr.data.requests.map(r => r.disc).filter(Boolean))].sort();
+  const opt = (v, t, s) => `<option value="${esc(v)}" ${s === v ? 'selected' : ''}>${esc(t)}</option>`;
+  app.innerHTML = `<div class="toolbar">
+      <input class="search" id="wq" placeholder="Search number, location, description…" value="${esc(wrView.q)}">
+      <div class="row" style="flex-wrap:nowrap;margin-top:6px">
+        <select class="search" id="wst">${opt('', 'All statuses', wrView.status)}${WR_STATUS.map(s => opt(s, s, wrView.status)).join('')}</select>
+        <select class="search" id="wdi">${opt('', 'All disciplines', wrView.disc)}${discs.map(s => opt(s, s, wrView.disc)).join('')}</select>
+        <select class="search" id="won">${opt('', 'All requests', wrView.only)}${opt('todo', 'Not updated yet', wrView.only)}${opt('done', 'Updated here', wrView.only)}</select>
+      </div></div><div id="wlist"></div>
+    <div class="fab"><button class="btn teal" data-w="send">Send back to laptop</button></div>`;
+  renderWrList();
+  window.scrollTo(0, wrView.scroll);
+}
+
+function renderWrList() {
+  const q = wrView.q.trim().toLowerCase();
+  const list = wr.data.requests.filter(r => {
+    const v = wrVal(wr, r), upd = wrChanged(wr, r) || wrPhotos.some(p => p.rid === r.id && !p.orig);
+    if (wrView.status && v.status !== wrView.status) return false;
+    if (wrView.disc && r.disc !== wrView.disc) return false;
+    if (wrView.only === 'todo' && upd) return false;
+    if (wrView.only === 'done' && !upd) return false;
+    return !q || [r.no, r.wo, r.loc, r.desc, r.by, r.notes, v.notes.map(n => n.text).join(' ')].join(' ').toLowerCase().includes(q);
+  });
+  $('#wlist').innerHTML = `<div class="muted small" style="margin:6px 4px 10px">${list.length} shown</div>` +
+    (list.length ? list.map(r => {
+      const v = wrVal(wr, r), mine = wrPhotos.filter(p => p.rid === r.id && !p.orig).length, upd = wrChanged(wr, r) || mine;
+      return `<div class="card item ${WR_DONE.includes(v.status) ? 's-c' : upd ? 's-pc' : ''}" data-wo="${r.id}" style="cursor:pointer">
+        <div class="row" style="justify-content:space-between"><b>${esc(r.no)}</b><span>${upd ? '<span class="tag" style="background:#d9f0dc;color:#1b5e20">Updated</span> ' : ''}<span class="tag">${esc(v.status)}</span></span></div>
+        <div style="font-weight:600;margin-top:4px">${esc(r.loc)}</div>
+        <div class="muted small" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(r.desc)}</div>
+        <div class="muted small" style="margin-top:4px">${esc(r.disc)} &middot; ${fmtDate(r.date)}${v.next ? ' &middot; follow-up ' + fmtDate(v.next) + (v.next <= today() ? ' <b style="color:var(--hi)">DUE</b>' : '') : ''}</div></div>`;
+    }).join('') : '<div class="card empty">No work requests match.</div>');
+}
+
+function showWrOne(id) {
+  const r = wr.data.requests.find(x => x.id === id);
+  if (!r) return showWrList();
+  wrOpen = id;
+  const v = wrVal(wr, r), F = 'width:100%;border:1.5px solid var(--line);border-radius:10px;padding:9px 11px;background:#fbfcfd;min-height:46px';
+  $('#title').innerHTML = `Work request ${esc(r.no)}`;
+  const pic = p => `<div class="ph" style="width:150px;height:150px"><img data-wpid="${esc(p.id)}" alt="Photo of request ${esc(r.no)}">${p.orig ? '' : `<button data-wdel="${esc(p.id)}" aria-label="Delete photo">&times;</button>`}</div>`;
+  const mine = wrPhotos.filter(p => p.rid === id && !p.orig), orig = wrPhotos.filter(p => p.rid === id && p.orig).sort((a, b) => a.ord - b.ord);
+  const lab = t => `<div class="muted small" style="font-weight:650;margin:12px 0 4px">${t}</div>`;
+  app.innerHTML = `<div class="card">
+      <div style="font-weight:700;font-size:17px">${esc(r.loc)}</div>
+      <div class="muted small">${esc(r.audit)} &middot; ${esc(r.disc)} &middot; requested ${fmtDate(r.date)} by ${esc(r.by)}${r.wo ? ' &middot; work order ' + esc(r.wo) : ''}</div>
+      ${lab('Description of the work')}<div style="white-space:pre-line">${esc(r.desc)}</div>
+      ${r.pending ? lab('Summary of pending') + `<div>${esc(r.pending)}</div>` : ''}
+      ${lab(orig.length ? 'Photos of the request (tap to see it bigger)' : 'This request has no photos')}<div class="photos">${orig.map(pic).join('')}</div></div>
+    <div class="card"><div style="font-weight:700;color:var(--navy);font-size:17px">Your update</div>
+      ${lab('Status')}<div class="seg" style="grid-template-columns:repeat(3,1fr);margin-top:0">${WR_STATUS.map(s =>
+        `<button class="${s === 'Completed' ? 'c' : s === 'Cancelled' ? 'na' : 'pc'} ${v.status === s ? 'on' : ''}" data-wst="${esc(s)}">${esc(s)}</button>`).join('')}</div>
+      ${WR_DONE.includes(v.status) ? '' : lab('Next follow-up date') + `<div class="row" style="flex-wrap:nowrap"><input type="date" id="wnext" value="${esc(v.next)}" style="${F}"><button class="btn sec" data-w="nodate">Clear</button></div>`}
+      ${lab('New note')}<textarea id="wdraft" placeholder="What happened?" style="${F};min-height:80px">${esc(v.draft)}</textarea>
+      <div class="row"><button class="btn sec" data-w="addnote">Add note</button></div>
+      ${v.notes.map((n, i) => `<div class="info" style="margin-top:8px;display:flex;gap:10px"><div style="flex:1;white-space:pre-line"><b>${fmtDate(n.on)}</b> (this tablet)<br>${esc(n.text)}</div><button class="btn red" data-wnd="${i}" aria-label="Delete note">&times;</button></div>`).reverse().join('')}
+      ${r.notes ? lab('Notes from the laptop') + `<div class="small" style="white-space:pre-line">${esc(r.notes)}</div>` : ''}
+      ${lab('New photos')}<div class="photos">${mine.map(pic).join('')}
+        <button class="addph" data-w="cam">&#128247;<br>Take photo</button><button class="addph" data-w="gal" style="border-style:dotted">&#128444;<br>From gallery</button></div></div>
+    <div class="row" style="justify-content:center"><button class="btn" data-w="list">Done, back to the list</button></div>`;
+  app.querySelectorAll('img[data-wpid]').forEach(img => { img.src = wrUrl(img.dataset.wpid); });
+}
+function wrUrl(id) {
+  if (!urls.has(id)) urls.set(id, URL.createObjectURL(wrPhotos.find(p => p.id === id).blob));
+  return urls.get(id);
+}
+
+function wrTouch() { wr.updatedOn = new Date().toISOString(); clearTimeout(wrTimer); wrTimer = setTimeout(wrSave, 400); }
+async function wrSave() {
+  clearTimeout(wrTimer); wrTimer = null;
+  if (!wr) return;
+  try { await putAudit(wr); } catch (e) { toast('Could not save on this tablet: ' + e.message, 6000); }
+}
+// text typed but not added yet still counts as a note
+function wrFlushDrafts(rec) {
+  Object.values(rec.vals).forEach(v => { if (!blank(v.draft)) { v.notes.push({ on: today(), text: v.draft.trim() }); v.draft = ''; } });
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && wrTimer) wrSave(); });
+window.addEventListener('pagehide', () => { if (wrTimer) wrSave(); });
+
+app.addEventListener('input', e => {
+  if (e.target.id === 'wq') { wrView.q = e.target.value; renderWrList(); return; }
+  if (!wr || wrOpen == null) return;
+  const v = wrVal(wr, wr.data.requests.find(x => x.id === wrOpen));
+  if (e.target.id === 'wdraft') { v.draft = e.target.value; wrTouch(); }
+  if (e.target.id === 'wnext') { v.next = e.target.value; wrTouch(); }
+});
+app.addEventListener('change', e => {
+  const k = { wst: 'status', wdi: 'disc', won: 'only' }[e.target.id];
+  if (k) { wrView[k] = e.target.value; renderWrList(); }
+});
+app.addEventListener('click', async e => {
+  const c = e.target.closest('[data-wo]');
+  if (c) { wrView.scroll = window.scrollY; showWrOne(+c.dataset.wo); window.scrollTo(0, 0); return; }
+  const im = e.target.closest('img[data-wpid]');
+  if (im) {
+    const m = document.createElement('div');
+    m.className = 'modal'; m.innerHTML = `<img src="${im.src}" alt="" style="max-width:100%;max-height:92vh;border-radius:10px">`;
+    m.addEventListener('click', () => m.remove()); document.body.appendChild(m); return;
+  }
+  const t = e.target.closest('button');
+  if (!t) return;
+  const w = t.dataset.w;
+  if (w === 'open') return openWr();
+  if (w === 'send') return sendWr();
+  if (w === 'remove') return removeWr();
+  if (w === 'list') { await wrSave(); return showWrList(); }
+  if (!wr || wrOpen == null) return;
+  const r = wr.data.requests.find(x => x.id === wrOpen), v = wrVal(wr, r), y = window.scrollY;
+  const again = () => { wrTouch(); showWrOne(r.id); window.scrollTo(0, y); };
+  if (t.dataset.wst) {
+    v.status = t.dataset.wst;
+    if (WR_DONE.includes(v.status)) { v.next = ''; v.closedOn = v.status === r.v.status ? '' : today(); }
+    else { v.closedOn = ''; if (!v.next && WR_DONE.includes(r.v.status) === false) v.next = r.v.next || ''; }
+    return again();
+  }
+  if (w === 'nodate') { v.next = ''; return again(); }
+  if (w === 'addnote') {
+    if (blank(v.draft)) return toast('Type the note first');
+    v.notes.push({ on: today(), text: v.draft.trim() }); v.draft = '';
+    return again();
+  }
+  if (t.dataset.wnd !== undefined) {
+    if (await confirmBox('Delete this note?', '<p>It will be removed from this tablet.</p>', 'Delete', 'red')) { v.notes.splice(+t.dataset.wnd, 1); again(); }
+    return;
+  }
+  if (w === 'cam' || w === 'gal') { wrPend = r.id; $(w === 'cam' ? '#camPick' : '#galPick').click(); return; }
+  if (t.dataset.wdel) {
+    if (!(await confirmBox('Delete this photo?', '<p>It will be removed from this tablet.</p>', 'Delete', 'red'))) return;
+    await delPhoto(t.dataset.wdel);
+    wrPhotos = wrPhotos.filter(p => p.id !== t.dataset.wdel);
+    return again();
+  }
+});
+
+async function wrAddPhotos(files) {
+  const id = wrPend; wrPend = null;
+  if (!wr || !files.length) return;
+  const r = wr.data.requests.find(x => x.id === id), y = window.scrollY;
+  let n = 0;
+  for (const f of files) {
+    try {
+      const blob = await shrink(f), d = new Date(), z = (x, l = 2) => String(x).padStart(l, '0');
+      // the time taken makes the name unique, so importing twice on the laptop adds nothing twice
+      const name = `${r.no}-T${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}${z(d.getMilliseconds(), 3)}`;
+      const p = { id: WR_KEY + '#' + id + '#' + name, akey: WR_KEY, rid: id, name, blob, taken: d.toISOString() };
+      await putPhoto(p); wrPhotos.push(p); n++;
+    } catch (err) { toast('Could not add the photo: ' + err.message, 5000); }
+  }
+  if (!n) return;
+  wr.updatedOn = new Date().toISOString(); await wrSave();
+  if (wrOpen === id) { showWrOne(id); window.scrollTo(0, y); }
+  toast(n > 1 ? n + ' photos added' : 'Photo added');
+}
+
+async function removeWr() {
+  const rec = await wrGet(), ph = await getPhotos(WR_KEY), c = wrNew(rec, ph);
+  const ok = await confirmBox('Remove the work requests from this tablet?',
+    `<p>This deletes the tablet copy: <b>${c.req}</b> updated request(s) and <b>${c.photos}</b> new photo(s).</p>
+     <p>Only do this after you have sent them back and imported them on the laptop.</p>`, 'Remove', 'red');
+  if (!ok) return;
+  await delPhotosOf(WR_KEY); await delAuditRow(WR_KEY);
+  wr = null; toast('Removed'); showHome();
+}
+
+async function buildWrResult() {
+  if (wr) await wrSave();
+  const rec = wr || await wrGet(), photos = (await getPhotos(WR_KEY)).filter(p => !p.orig);
+  wrFlushDrafts(rec); await putAudit(rec);
+  const requests = rec.data.requests.filter(r => wrChanged(rec, r)).map(r => {
+    const v = rec.vals[r.id];
+    return { id: r.id, no: r.no, o: { status: r.v.status || '', next: r.v.next || '' }, n: { status: v.status, next: v.next || '', closedOn: v.closedOn || '' }, notes: v.notes };
+  });
+  const ph = [];
+  for (const p of photos) ph.push({ id: p.rid, no: rec.data.requests.find(r => r.id === p.rid).no, name: p.name, taken: p.taken, data: await blobToB64(p.blob) });
+  return { rec, empty: !requests.length && !ph.length, out: { tag: WR_RESULT_TAG, appVersion: APP_VERSION, exportedOn: rec.data.exportedOn, savedOn: new Date().toISOString(), requests, photos: ph } };
+}
+
+async function sendWr() {
+  toast('Preparing the file…', 8000);
+  const r = await buildWrResult();
+  if (r.empty) return modal('<h3>Nothing to send yet</h3><p>No work request was updated on this tablet.</p>', [{ label: 'OK', value: 1 }]);
+  const sent = await shareFile(r.out, 'Work requests tablet result.txt', 'Send work requests back to the laptop',
+    `<b>${r.out.requests.length}</b> updated request(s) and <b>${r.out.photos.length}</b> new photo(s)`,
+    'On the laptop, open <b>Work requests</b> and click <b>Import from tablet</b>.');
+  if (!sent) return;
+  r.rec.sentOn = new Date().toISOString();
+  await putAudit(r.rec);
+  if (!wr) showHome();
+}
+
+// asks Share or Save, then hands over the file; returns true when it was handed over
+async function shareFile(out, fname, title, what, last) {
+  const file = new File([JSON.stringify(out)], fname, { type: 'text/plain' });
+  const canShare = navigator.canShare && navigator.canShare({ files: [file] });
+  const where = '<b>Desktop &rsaquo; Audit Plan &rsaquo; Audit Database &rsaquo; Reports &rsaquo; Tablet</b>';
+  const ans = await modal(`<h3>${title}</h3><p>${what} &middot; file ${(file.size / 1048576).toFixed(1)} MB</p>
+    <ol class="help">${canShare ? `<li>Tap <b>Share to OneDrive</b> and choose <b>OneDrive</b>. <b>Before tapping Upload</b>, open ${where}, then tap Upload <b>once</b>.</li>`
+      : `<li>Tap <b>Save file</b>. It goes to the tablet's <b>Downloads</b>; then upload it with the OneDrive app to ${where}.</li>`}<li>${last}</li></ol>
+    <p class="muted small">The tablet copy is kept. You can carry on and send again later; the laptop only takes what is new.</p>`,
+    [{ label: 'Cancel', value: '', cls: 'sec' }, { label: 'Save file', value: 'save', cls: canShare ? 'sec' : '' }].concat(canShare ? [{ label: 'Share to OneDrive', value: 'share', cls: 'teal' }] : []));
+  if (!ans) return false;
+  try {
+    if (ans === 'share') await navigator.share({ files: [file], title: fname });
+    else {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(file); a.download = fname;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 20000);
+    }
+    toast(ans === 'share' ? 'Shared – finish saving it in OneDrive' : 'Saved to Downloads', 4000);
+    return true;
+  } catch (err) {
+    if (err && err.name === 'AbortError') { toast('Not sent'); return false; }
+    await modal(`<h3>Could not send the file</h3><p>${esc(err.message)}</p><p>Try <b>Save file</b> instead.</p>`, [{ label: 'OK', value: 1 }]);
+    return false;
+  }
+}
+
+
+$('#backBtn').addEventListener('click', async () => { await saveNow(); if (wr) await wrSave(); if (wr && wrOpen != null) showWrList(); else showHome(); });
+$('#backBtn').innerHTML = '&larr; Back';
 $('#helpBtn').addEventListener('click', () => modal(`<h3>How to use REM Audit Tablet</h3>
   <ol class="help">
     <li><b>Laptop:</b> open the audit in REM Electromechanical Audit and click <b>Send to tablet</b>. The file is saved in OneDrive (Reports &rsaquo; Tablet).</li>
-    <li><b>Tablet</b> (needs internet): in the <b>OneDrive app</b> open Reports &rsaquo; Tablet, tap <b>&#8942;</b> next to "<i>ref</i> tablet.txt" and choose <b>Save</b>. Then tap <b>Open audit file</b> here, tap <b>&#9776;</b> (top left), choose <b>Downloads</b> and pick the file.</li>
+    <li><b>Tablet</b> (needs internet): in the <b>OneDrive app</b> open Reports &rsaquo; Tablet, tap <b>&#8942;</b> next to "<i>ref</i> tablet.txt" and choose <b>Save</b>. Then tap <b>Open file</b> here, tap <b>&#9776;</b> (top left), choose <b>Downloads</b> and pick the file.</li>
     <li><b>On site</b> (no internet needed): tap a status for each check item. For Partial / Non-compliant pick the risk, add observations, a standard finding and photos. Everything is saved on the tablet as you go.</li>
     <li><b>Send back to laptop</b> &rarr; Share to OneDrive &rarr; open the same Reports &rsaquo; Tablet folder &rarr; tap Upload <b>once</b>.</li>
     <li><b>Laptop:</b> open the same audit, click <b>Import from tablet</b> and pick "<i>ref</i> tablet result.txt". Photos go to Reports &rsaquo; Photos &rsaquo; <i>ref</i>.</li>
   </ol>
+  <div class="info" style="margin-bottom:8px"><b>Work requests</b> work the same way. Laptop: open <b>Work requests</b>, filter the list, click <b>Send to tablet</b>. On site: tap a request, choose the status, add notes and photos. Then <b>Send back to laptop</b>, and on the laptop click <b>Import from tablet</b> on the Work requests screen.</div>
   <div class="info">Tip: tap a status again to clear it. Install this app with Chrome's menu &rsaquo; <b>Add to Home screen</b> so it opens like an app and works offline.</div>`,
   [{ label: 'Close', value: 1 }]));
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
-window.REM = { loadAuditFile, buildResult, getAllAudits, getPhotos, putPhoto, openAudit, get cur() { return cur; } };   // used by tests
+window.REM = { loadWrFile, buildWrResult, wrGet, openWr, wrAddPhotos, setPend(v) { wrPend = v; }, loadAuditFile, buildResult, getAllAudits, getPhotos, putPhoto, openAudit, get cur() { return cur; } };   // used by tests
 showHome();
