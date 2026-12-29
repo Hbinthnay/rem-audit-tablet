@@ -2,7 +2,7 @@
    Works with files made by the Access app ("Send to tablet") and returns a result file
    that the Access app reads with "Import from tablet". All data stays on this device. */
 'use strict';
-const APP_VERSION = '1.4';
+const APP_VERSION = '1.5';
 const FILE_TAG = 'REM-TABLET-1';
 const RESULT_TAG = 'REM-TABLET-RESULT-1';
 const RISKY = ['Partially Compliant', 'Non-Compliant'];
@@ -658,8 +658,12 @@ const WR_TAG = 'REM-TABLET-WR-1', WR_RESULT_TAG = 'REM-TABLET-WR-RESULT-1', WR_K
 const WR_STATUS = ['Pending processing', 'To be scheduled', 'To be done', 'In progress', 'Completed', 'Cancelled'];
 const WR_DONE = ['Completed', 'Cancelled'];
 let wr = null, wrPhotos = [], wrOpen = null, wrPend = null, wrTimer = null;
-let wrView = { q: '', status: '', disc: '', only: '', scroll: 0 };
+let wrView = { q: '', status: '', disc: '', pr: '', only: '', scroll: 0 };
 
+// priority and target date come from the laptop and are only shown here (files made before v1.5 do not have them)
+const wrLate = (r, v) => !!r.target && r.target < today() && !WR_DONE.includes(v.status);
+const wrPrTag = r => r.pr ? `<span class="tag" style="${{ 1: 'background:#fbdcdc;color:#8e1414', 2: 'background:#fff0d6;color:#8a5200' }[r.pr] || ''}">Priority ${esc(r.pr)}</span> ` : '';
+const wrTarget = (r, v) => r.target ? `target ${fmtDate(r.target)}${wrLate(r, v) ? ' <b style="color:var(--hi)">LATE</b>' : ''}` : '';
 const wrGet = async () => (await getAllAudits()).find(a => a.key === WR_KEY) || null;
 const wrVal = (rec, r) => rec.vals[r.id] || (rec.vals[r.id] = { status: r.v.status || '', next: r.v.next || '', closedOn: '', notes: [], draft: '' });
 function wrChanged(rec, r) {
@@ -705,7 +709,7 @@ async function loadWrFile(data) {
   }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   toast(`${data.requests.length} work requests loaded`);
-  wrView = { q: '', status: '', disc: '', only: '', scroll: 0 };
+  wrView = { q: '', status: '', disc: '', pr: '', only: '', scroll: 0 };
   return openWr();
 }
 
@@ -740,6 +744,7 @@ function showWrList() {
       <div class="row" style="flex-wrap:nowrap;margin-top:6px">
         <select class="search" id="wst">${opt('', 'All statuses', wrView.status)}${WR_STATUS.map(s => opt(s, s, wrView.status)).join('')}</select>
         <select class="search" id="wdi">${opt('', 'All disciplines', wrView.disc)}${discs.map(s => opt(s, s, wrView.disc)).join('')}</select>
+        ${wr.data.requests.some(r => r.pr) ? `<select class="search" id="wpr">${opt('', 'All priorities', wrView.pr)}${['1', '2', '3'].map(s => opt(s, 'Priority ' + s, wrView.pr)).join('')}</select>` : ''}
         <select class="search" id="won">${opt('', 'All requests', wrView.only)}${opt('todo', 'Not updated yet', wrView.only)}${opt('done', 'Updated here', wrView.only)}</select>
       </div></div><div id="wlist"></div>
     <div class="fab"><button class="btn teal" data-w="send">Send back to laptop</button></div>`;
@@ -753,6 +758,7 @@ function renderWrList() {
     const v = wrVal(wr, r), upd = wrChanged(wr, r) || wrPhotos.some(p => p.rid === r.id && !p.orig);
     if (wrView.status && v.status !== wrView.status) return false;
     if (wrView.disc && r.disc !== wrView.disc) return false;
+    if (wrView.pr && String(r.pr || '') !== wrView.pr) return false;
     if (wrView.only === 'todo' && upd) return false;
     if (wrView.only === 'done' && !upd) return false;
     return !q || [r.no, r.wo, r.loc, r.desc, r.by, r.notes, v.notes.map(n => n.text).join(' ')].join(' ').toLowerCase().includes(q);
@@ -761,10 +767,10 @@ function renderWrList() {
     (list.length ? list.map(r => {
       const v = wrVal(wr, r), mine = wrPhotos.filter(p => p.rid === r.id && !p.orig).length, upd = wrChanged(wr, r) || mine;
       return `<div class="card item ${WR_DONE.includes(v.status) ? 's-c' : upd ? 's-pc' : ''}" data-wo="${r.id}" style="cursor:pointer">
-        <div class="row" style="justify-content:space-between"><b>${esc(r.no)}</b><span>${upd ? '<span class="tag" style="background:#d9f0dc;color:#1b5e20">Updated</span> ' : ''}<span class="tag">${esc(v.status)}</span></span></div>
+        <div class="row" style="justify-content:space-between"><b>${esc(r.no)}</b><span>${upd ? '<span class="tag" style="background:#d9f0dc;color:#1b5e20">Updated</span> ' : ''}${wrPrTag(r)}<span class="tag">${esc(v.status)}</span></span></div>
         <div style="font-weight:600;margin-top:4px">${esc(r.loc)}</div>
         <div class="muted small" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(r.desc)}</div>
-        <div class="muted small" style="margin-top:4px">${esc(r.disc)} &middot; ${fmtDate(r.date)}${v.next ? ' &middot; follow-up ' + fmtDate(v.next) + (v.next <= today() ? ' <b style="color:var(--hi)">DUE</b>' : '') : ''}</div></div>`;
+        <div class="muted small" style="margin-top:4px">${esc(r.disc)} &middot; ${fmtDate(r.date)}${r.target ? ' &middot; ' + wrTarget(r, v) : ''}${v.next ? ' &middot; follow-up ' + fmtDate(v.next) + (v.next <= today() ? ' <b style="color:var(--hi)">DUE</b>' : '') : ''}</div></div>`;
     }).join('') : '<div class="card empty">No work requests match.</div>');
 }
 
@@ -780,6 +786,7 @@ function showWrOne(id) {
   app.innerHTML = `<div class="card">
       <div style="font-weight:700;font-size:17px">${esc(r.loc)}</div>
       <div class="muted small">${esc(r.audit)} &middot; ${esc(r.disc)} &middot; requested ${fmtDate(r.date)} by ${esc(r.by)}${r.wo ? ' &middot; work order ' + esc(r.wo) : ''}</div>
+      ${r.pr || r.target ? `<div style="margin-top:8px">${wrPrTag(r)}${wrTarget(r, v)}</div>` : ''}
       ${lab('Description of the work')}<div style="white-space:pre-line">${esc(r.desc)}</div>
       ${r.pending ? lab('Summary of pending') + `<div>${esc(r.pending)}</div>` : ''}
       ${lab(orig.length ? 'Photos of the request (tap to see it bigger)' : 'This request has no photos')}<div class="photos">${orig.map(pic).join('')}</div></div>
@@ -822,7 +829,7 @@ app.addEventListener('input', e => {
   if (e.target.id === 'wnext') { v.next = e.target.value; wrTouch(); }
 });
 app.addEventListener('change', e => {
-  const k = { wst: 'status', wdi: 'disc', won: 'only' }[e.target.id];
+  const k = { wst: 'status', wdi: 'disc', wpr: 'pr', won: 'only' }[e.target.id];
   if (k) { wrView[k] = e.target.value; renderWrList(); }
 });
 app.addEventListener('click', async e => {
