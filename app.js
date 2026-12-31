@@ -2,7 +2,7 @@
    Works with files made by the Access app ("Send to tablet") and returns a result file
    that the Access app reads with "Import from tablet". All data stays on this device. */
 'use strict';
-const APP_VERSION = '1.6';
+const APP_VERSION = '1.7';
 const FILE_TAG = 'REM-TABLET-1';
 const RESULT_TAG = 'REM-TABLET-RESULT-1';
 const RISKY = ['Partially Compliant', 'Non-Compliant'];
@@ -759,7 +759,7 @@ function showWrList() {
   const discs = [...new Set(wr.data.requests.map(r => r.disc).filter(Boolean))].sort();
   const opt = (v, t, s) => `<option value="${esc(v)}" ${s === v ? 'selected' : ''}>${esc(t)}</option>`;
   app.innerHTML = `<div class="toolbar">
-      <input class="search" id="wq" placeholder="Search number, location, description…" value="${esc(wrView.q)}">
+      <input class="search" id="wq" placeholder="Search numbers, locations, text (comma between several)" value="${esc(wrView.q)}">
       <div class="row" style="flex-wrap:nowrap;margin-top:6px">
         <select class="search" id="wst">${opt('', 'All statuses', wrView.status)}${WR_STATUS.map(s => opt(s, s, wrView.status)).join('')}</select>
         <select class="search" id="wdi">${opt('', 'All disciplines', wrView.disc)}${discs.map(s => opt(s, s, wrView.disc)).join('')}</select>
@@ -771,8 +771,19 @@ function showWrList() {
   window.scrollTo(0, wrView.scroll);
 }
 
+// "73186, 73185, plant room 01": a comma (or ;) means any of these; words between commas are one phrase.
+// Request numbers may also be separated by spaces only. Same rule as WRMatch in the laptop app.
+function wrTerms(text) {
+  const out = [];
+  text.toLowerCase().split(/[,;\r\n\t]+/).map(p => p.trim()).filter(Boolean).forEach(p => {
+    out.push(p);
+    const w = p.split(/\s+/);
+    if (w.length > 1 && w.every(x => /^\d{4,}$/.test(x))) out.push(...w);
+  });
+  return out;
+}
 function renderWrList() {
-  const q = wrView.q.trim().toLowerCase();
+  const terms = wrTerms(wrView.q);
   const list = wr.data.requests.filter(r => {
     const v = wrVal(wr, r), upd = wrChanged(wr, r) || wrPhotos.some(p => p.rid === r.id && !p.orig);
     if (wrView.status && v.status !== wrView.status) return false;
@@ -780,7 +791,9 @@ function renderWrList() {
     if (wrView.pr && String(r.pr || '') !== wrView.pr) return false;
     if (wrView.only === 'todo' && upd) return false;
     if (wrView.only === 'done' && !upd) return false;
-    return !q || [r.no, r.wo, r.loc, r.desc, r.by, r.notes, v.notes.map(n => n.text).join(' ')].join(' ').toLowerCase().includes(q);
+    if (!terms.length) return true;
+    const hay = [r.no, r.wo, r.loc, r.desc, r.by, r.notes, v.notes.map(n => n.text).join(' ')].join(' ').toLowerCase();
+    return terms.some(t => hay.includes(t));
   });
   $('#wlist').innerHTML = `<div class="muted small" style="margin:6px 4px 10px">${list.length} shown</div>` +
     (list.length ? list.map(r => {
