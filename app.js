@@ -2,7 +2,7 @@
    Works with files made by the Access app ("Send to tablet") and returns a result file
    that the Access app reads with "Import from tablet". All data stays on this device. */
 'use strict';
-const APP_VERSION = '1.5';
+const APP_VERSION = '1.6';
 const FILE_TAG = 'REM-TABLET-1';
 const RESULT_TAG = 'REM-TABLET-RESULT-1';
 const RISKY = ['Partially Compliant', 'Non-Compliant'];
@@ -496,20 +496,20 @@ app.addEventListener('change', async e => {
 /* ---------------- photos ---------------- */
 let pendingRid = null;
 ['camPick', 'galPick'].forEach(id => $('#' + id).addEventListener('change', async e => {
-  const files = [...e.target.files];
+  const files = [...e.target.files], cam = id === 'camPick';
   e.target.value = '';
-  if (wrPend != null) return wrAddPhotos(files);
+  if (wrPend != null) return wrAddPhotos(files, cam);
   if (!files.length || pendingRid == null || !cur) return;
   const rid = pendingRid;
   const it = cur.data.items.find(x => x.rid === rid);
   for (const f of files) {
     try {
-      const blob = await shrink(f);
+      const taken = photoTime(f, cam), blob = await shrink(f, cam ? taken : null);
       const n = (cur.seq[rid] || 0) + 1;
       cur.seq[rid] = n;
       // staff interview photos get the staff number too, so two people's photos never share a name
       const name = `${it.sort}.${String(it.no).padStart(2, '0')}${it.ss > 0 ? '-S' + it.ss : ''}-${n}`;
-      const p = { id: cur.key + '#' + rid + '#' + n + '#' + Date.now(), akey: cur.key, rid, name, blob, taken: new Date().toISOString() };
+      const p = { id: cur.key + '#' + rid + '#' + n + '#' + Date.now(), akey: cur.key, rid, name, blob, taken: taken.toISOString() };
       await putPhoto(p);
       curPhotos.push(p);
     } catch (err) {
@@ -523,12 +523,31 @@ let pendingRid = null;
   toast(files.length > 1 ? files.length + ' photos added' : 'Photo added');
 }));
 
-async function shrink(file) {
+// When a camera photo was taken: the camera file's own time if it is believable, otherwise now.
+function photoTime(file, cam) {
+  const now = Date.now(), m = file.lastModified;
+  return new Date(cam && m <= now && now - m < 30 * 60000 ? m : now);
+}
+// Prints "31 Dec 2026  14:05" on the bottom right corner of the picture (tablet clock, 24-hour).
+function stampDate(g, w, h, d) {
+  const z = x => String(x).padStart(2, '0');
+  const text = `${d.getDate()} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()]} ${d.getFullYear()}  ${z(d.getHours())}:${z(d.getMinutes())}`;
+  const fs = Math.max(14, Math.round(Math.max(w, h) * 0.028)), pad = Math.round(fs * 0.5);
+  g.font = `bold ${fs}px Arial, Roboto, sans-serif`;
+  g.textAlign = 'right'; g.textBaseline = 'middle';
+  const bw = Math.ceil(g.measureText(text).width) + pad * 2, bh = fs + pad * 2;
+  g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(w - bw, h - bh, bw, bh);
+  g.fillStyle = '#fff'; g.fillText(text, w - pad, h - bh / 2);
+}
+// stamp = date to print on the picture, or null (gallery pictures: their real date is not known)
+async function shrink(file, stamp) {
   const bmp = await createImageBitmap(file);
   const sc = Math.min(1, PHOTO_MAX / Math.max(bmp.width, bmp.height));
   const c = document.createElement('canvas');
   c.width = Math.round(bmp.width * sc); c.height = Math.round(bmp.height * sc);
-  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  const g = c.getContext('2d');
+  g.drawImage(bmp, 0, 0, c.width, c.height);
+  if (stamp) stampDate(g, c.width, c.height, stamp);
   bmp.close && bmp.close();
   return new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('image could not be read')), 'image/jpeg', PHOTO_Q));
 }
@@ -876,17 +895,17 @@ app.addEventListener('click', async e => {
   }
 });
 
-async function wrAddPhotos(files) {
+async function wrAddPhotos(files, cam) {
   const id = wrPend; wrPend = null;
   if (!wr || !files.length) return;
   const r = wr.data.requests.find(x => x.id === id), y = window.scrollY;
   let n = 0;
   for (const f of files) {
     try {
-      const blob = await shrink(f), d = new Date(), z = (x, l = 2) => String(x).padStart(l, '0');
+      const taken = photoTime(f, cam), blob = await shrink(f, cam ? taken : null), d = new Date(), z = (x, l = 2) => String(x).padStart(l, '0');
       // the time taken makes the name unique, so importing twice on the laptop adds nothing twice
       const name = `${r.no}-T${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}${z(d.getMilliseconds(), 3)}`;
-      const p = { id: WR_KEY + '#' + id + '#' + name, akey: WR_KEY, rid: id, name, blob, taken: d.toISOString() };
+      const p = { id: WR_KEY + '#' + id + '#' + name, akey: WR_KEY, rid: id, name, blob, taken: taken.toISOString() };
       await putPhoto(p); wrPhotos.push(p); n++;
     } catch (err) { toast('Could not add the photo: ' + err.message, 5000); }
   }
